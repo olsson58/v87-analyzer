@@ -181,6 +181,8 @@ def convert(sheets: list[tuple[str, list[list[str]]]], *, game: str, date: str, 
                 if "avd" in cols and not re.fullmatch(r"\d{1,2}", legtext):
                     raise FormatError(f"Ogiltig avdelning för hästen '{horse}'.")
                 leg = int(legtext) if "avd" in cols else guessed_leg
+                if guessed_leg is not None and leg != guessed_leg:
+                    raise FormatError(f"Motstridig avdelning i blad '{sheetname}': {leg} för '{horse}'.")
                 number_int = int(number)
                 if not 1 <= leg <= count or not 1 <= number_int <= 30:
                     raise FormatError(f"Ogiltig V75/V85-avdelning eller startnummer för '{horse}'.")
