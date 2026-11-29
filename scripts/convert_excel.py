@@ -208,7 +208,8 @@ def convert(sheets: list[tuple[str, list[list[str]]]], *, game: str, date: str, 
 
 
 def convert_sportappen_export(sheets: list[tuple[str, list[list[str]]]], *, game: str,
-                             date: str, track: str, first_race: int) -> dict:
+                             date: str, track: str, first_race: int | None = None,
+                             race_numbers: list[int] | None = None) -> dict:
     """Parse the observed Sportappen 'Exportera allt' layout, with an explicit mapping.
 
     The exported worksheet uses one table headed 'Häst' and separate 'Lopp N'
@@ -216,8 +217,15 @@ def convert_sportappen_export(sheets: list[tuple[str, list[list[str]]]], *, game
     numbers must never silently become betting-leg numbers.
     """
     leg_count = {"V85": 8, "V75": 7}.get(game)
-    if not leg_count or first_race < 1:
-        raise FormatError("Ange giltig spelform och första loppnummer.")
+    if not leg_count or (first_race is None) == (race_numbers is None):
+        raise FormatError("Ange exakt en explicit loppmappning.")
+    if race_numbers is None:
+        if type(first_race) is not int or first_race < 1:
+            raise FormatError("Ange giltigt första loppnummer.")
+        race_numbers = list(range(first_race, first_race + leg_count))
+    if (len(race_numbers) != leg_count or any(type(n) is not int or n < 1 for n in race_numbers)
+            or len(set(race_numbers)) != leg_count or race_numbers != sorted(race_numbers)):
+        raise FormatError("Loppmappningen måste innehålla rätt antal unika positiva loppnummer i stigande ordning.")
     if len(sheets) != 1 or not sheets[0][1]:
         raise FormatError("Sportappens export måste ha ett kalkylblad med startlistan.")
     sheet_name, rows = sheets[0]
@@ -275,7 +283,6 @@ def convert_sportappen_export(sheets: list[tuple[str, list[list[str]]]], *, game
         raise FormatError("Ogiltigt kalenderdatum.") from exc
     if not track.strip():
         raise FormatError("Bana måste anges.")
-    race_numbers = range(first_race, first_race + leg_count)
     missing = [n for n in race_numbers if not starts.get(n)]
     if missing:
         raise FormatError(f"Följande ordinarie lopp saknar hästar: {missing}. Import avbruten.")
@@ -283,7 +290,7 @@ def convert_sportappen_export(sheets: list[tuple[str, list[list[str]]]], *, game
         "date": date, "track": track.strip(),
         "source": {"type": "user_supplied_sportappen_excel",
                    "permission_status": "not_verified_for_publication",
-                   "race_mapping": f"{game}-1 = vanligt lopp {first_race}",
+                   "race_mapping": {f"{game}-{i}": n for i, n in enumerate(race_numbers, 1)},
                    "note": "Privat, användartillförd fil. Inga historiska starter eller streckprocent har antagits."},
         "races": [{"name": f"{game}-{leg} / Lopp {race_number}", "trackRaceNumber": race_number,
                    "startTime": start_times[race_number],
@@ -301,6 +308,7 @@ def main() -> int:
     parser.add_argument("--track")
     parser.add_argument("--sportappen", action="store_true", help="Formatet Exportera allt med Lopp N-rubriker")
     parser.add_argument("--first-race", type=int, help="FÖRSTA ordinarie loppet i V75/V85; måste verifieras för dagen")
+    parser.add_argument("--race-numbers", type=int, nargs="+", help="Verifierade ordinarie loppnummer i avdelningsordning")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
@@ -313,10 +321,10 @@ def main() -> int:
         if not args.game or not args.date or not args.track or not args.output:
             parser.error("--game, --date, --track och --output krävs för omvandling")
         if args.sportappen:
-            if args.first_race is None:
-                parser.error("--first-race krävs för att översätta vanliga lopp till V75/V85-avdelningar")
+            if (args.first_race is None) == (args.race_numbers is None):
+                parser.error("Ange exakt ett av --first-race och --race-numbers")
             result = convert_sportappen_export(sheets, game=args.game, date=args.date,
-                                              track=args.track, first_race=args.first_race)
+                                              track=args.track, first_race=args.first_race, race_numbers=args.race_numbers)
         else:
             result = convert(sheets, game=args.game, date=args.date, track=args.track)
         args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
