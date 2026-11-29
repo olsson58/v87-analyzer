@@ -29,6 +29,11 @@ class ExcelImportTests(unittest.TestCase):
             convert([("All", data)], game="V85", date="2026-11-21", track="Jägersro")
         self.assertEqual(len(convert([("All", data)], game="V75", date="2026-11-28", track="Solvalla")["races"]), 7)
 
+    def test_conflicting_sheet_and_column_leg_refused(self):
+        with self.assertRaisesRegex(FormatError, "Motstridig avdelning"):
+            convert([("V85-1", [["avd", "nr", "häst"], ["2", "1", "Test"]])],
+                    game="V85", date="2026-11-21", track="Jägersro")
+
     def test_duplicate_numbers_refused(self):
         data = [["avd", "nr", "häst"], ["1", "1", "A"], ["1", "1", "B"]]
         with self.assertRaisesRegex(FormatError, "Dubbelt startnummer"):
