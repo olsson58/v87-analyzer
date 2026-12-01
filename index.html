@@ -12,7 +12,7 @@
 <section class="panel"><h2>Omgång och budget</h2><div class="row">
 <div class="field"><label>Spelform</label><select id="gameType" onchange="onGameTypeChange()"><option value="auto" selected>Automatisk (V75/V85)</option><option value="V85">V85 · 8 avdelningar</option><option value="V75">V75 · 7 avdelningar</option></select></div><div class="field"><label>Bana</label><input id="track" placeholder="Ex. Solvalla"></div><div class="field"><label for="date">Omgångsdatum</label><input id="date" type="date" onchange="syncRoundDate()"></div><div class="field"><label>Väder / banförhållande</label><input id="weather" placeholder="+2 °C, regn, tung bana"></div><div class="field"><label>Budget (kr, standard 300)</label><input id="budget" type="number" value="300" min="1" step="1" onchange="enforceBudget()"></div><div class="field"><label>Strategi</label><select id="strategy"><option selected>Balanserad</option></select></div><div class="field"><label>Radpris (kr)</label><input id="unit" type="number" value="0.50" readonly aria-label="Radpris väljs automatiskt efter spelform"></div></div>
 <div class="row" style="margin-top:12px"><button onclick="save()">Spara</button><button class="alt" onclick="load()">Ladda</button><button class="alt" onclick="csv()">Exportera CSV</button><button class="del" onclick="resetAll()">Rensa</button></div></section>
-<div class="panel"><h2>Din omgång – ett tryck</h2><div class="row"><button onclick="startAutoFetch()">Hämta omgång och analysera</button><button class="alt" onclick="buildBalancedSystem()">Bygg balanserat system</button><button class="alt" onclick="save()">Spara analysen</button></div><p id="topfetchstatus" class="small" role="status" aria-live="polite" style="margin-top:10px">Välj datum ovan och hämta omgången från publicerade, kontrollerade data.</p><p class="small muted">V75/V85 och antal avdelningar kontrolleras mot omgångens data. En tillåten datakälla måste vara verifierad för att automatiken ska fungera; annars finns CSV/JSON-import som reserv. Saknad historik räknas aldrig som noll starter.</p></div>
+<div class="panel"><h2>Din omgång – ett tryck</h2><div class="row"><label class="field" for="roundfile"><b>Importera omgång</b><input id="roundfile" type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button class="alt" onclick="buildBalancedSystem()">Bygg balanserat system</button><button class="alt" onclick="save()">Spara analysen</button></div><p id="topfetchstatus" class="small" role="status" aria-live="polite" style="margin-top:10px">Välj en Excel- eller JSON-fil. Bekräfta omgången för att starta analysen.</p><p class="small muted">Importen och analysen körs lokalt. Kontrollera aktuella strykningar, kuskbyten och utrustning mot originalkällan.</p></div>
 
 <section class="panel" id="liveatg">
 <h2>Startlista – verifierade data</h2>
@@ -241,7 +241,7 @@ function load(silent=false){
 function resetAll(){if(confirm("Rensa den aktuella omgången? Hästarnas historikcache behålls.")){races=Array.from({length:N},()=>({horses:[]}));window._atgGame=null;localStorage.removeItem(SAVE_KEY);render();renderHistoryOverview();$("system").innerHTML="";$("atgstatus").textContent="Omgången rensad.";}}
 function csv(){let rows=[["Avdelning","Nr","Häst","Kusk","Streck","Odds","Betyg","Form","Utveckling","Kusk","Bana/väder","Spår","Skor/vagn","Stabilitet","Skor","Vagn","Kommentar","Historik starter","Utländska starter","Historik segrar","Historik topp 3"]];races.forEach((r,i)=>r.horses.forEach(h=>rows.push([i+1,h.num,h.name,h.driverName,h.streak,h.odds,score(h),h.form,h.development,h.driver,h.conditions,h.position,h.equipment,h.reliability,h.shoes,h.cart,h.notes,historyStats(h).count,historyStats(h).foreign,historyStats(h).wins,historyStats(h).top3])));let text=rows.map(r=>r.map(x=>'"'+String(x??"").replace(/"/g,'""')+'"').join(";")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+text],{type:"text/csv;charset=utf-8"}));a.download=gameType+"-analys.csv";a.click();URL.revokeObjectURL(a.href)}
 
-function importRoundJSON(parsed){
+function importRoundJSON(parsed,source="Inklistrad JSON"){
  // Files supplied by the user stay local; do not assume permission to republish them.
  if(!parsed||!Array.isArray(parsed.races))return false;
  const legs=parsed.races,type=legs.length===7?"V75":legs.length===8?"V85":null;
@@ -250,20 +250,22 @@ function importRoundJSON(parsed){
   const starts=race?.starts||race?.runners||race?.entries;
   if(!Array.isArray(starts)||!starts.length||starts.length>30)throw new Error("Avd "+(i+1)+" saknar giltigt startfält (1–30 hästar).");
   const seen=new Set();
-  return {raceId:race.id||null,raceName:race.name||"",horses:starts.map((st,j)=>{
+  return {raceId:race.id||null,raceName:race.name||(race.trackRaceNumber?"Lopp "+race.trackRaceNumber:""),horses:starts.map((st,j)=>{
    if(!st||typeof st!=="object")throw new Error("Ogiltig häst i avd "+(i+1));
    const horse=st.horse&&typeof st.horse==="object"?st.horse:{},driver=st.driver&&typeof st.driver==="object"?st.driver:{};
-   const name=String(horse.name||st.horseName||st.name||"").trim(),num=st.startNumber??st.number??st.num??j+1;
+   const name=String(horse.name||st.horseName||st.name||"").trim();
+   const startNumber=st.startNumber??st.number??st.num;
+   const num=typeof startNumber==="number"||typeof startNumber==="string"?Number(startNumber):NaN;
+   if(!Number.isInteger(num)||num<1||num>30)throw new Error("Avd "+(i+1)+", rad "+(j+1)+" saknar giltigt startnummer (1–30).");
    if(!name)throw new Error("Hästnamn saknas i avd "+(i+1));
-   const key=normName(name)+"|"+String(num);
-   if(seen.has(key))throw new Error("Dubblett i avd "+(i+1)+": "+name);
-   seen.add(key);
+   if(seen.has(num))throw new Error("Dubbelt startnummer "+num+" i avd "+(i+1)+".");
+   seen.add(num);
    const h={horseId:horse.id||st.horseId||null,num,name,driverName:st.driverName||[driver.firstName,driver.lastName].filter(Boolean).join(" ")||"",
     streak:st.streak??st.betDistribution??"",odds:st.odds??"",shoes:typeof st.shoes==="string"?st.shoes:JSON.stringify(st.shoes||""),
     cart:typeof st.cart==="string"?st.cart:typeof st.sulky==="string"?st.sulky:JSON.stringify(st.cart||st.sulky||""),
     notes:st.notes||"",targetDistance:race.distance||null,history:[],form:5,development:5,driver:5,conditions:5,position:5,equipment:5,reliability:5};
    mergeCachedHistory(h,historyCache());
-   const raceDate=parsed.date||$("atgdate").value;
+   const raceDate=parsed.date;
    const history=extractHistoryRecords(st).filter(x=>{const d=x.date||x.startDate||x.race?.date||x.event?.date;return !raceDate||String(d).slice(0,10)<raceDate;});
    if(history.length)mergeHorseHistory(h,history,!!st.hasMoreRecords,"Lokal JSON-import");
    return h;
@@ -275,23 +277,34 @@ function importRoundJSON(parsed){
   if(id&&importedIds.has(id))throw new Error("Samma häst-ID förekommer flera gånger i omgången: "+id+". Kontrollera startlistan innan import.");
   if(id)importedIds.add(id);
  }
- if(races.some(r=>r.horses.length)&&!confirm("Ersätta den öppna omgången med den importerade startlistan? Sparad hästhistorik behålls."))return false;
+ const date=/^\d{4}-\d{2}-\d{2}$/.test(parsed.date||"")?parsed.date:"";
+ const track=String(parsed.track||"").trim();
+ const preview=nextRaces.map((race,i)=>"Avd "+(i+1)+" · "+(race.raceName||"loppnummer saknas")+" · "+race.horses.length+" hästar");
+ const replaces=races.some(r=>r.horses.length)?" Den öppna omgången ersätts.":"";
+ if(!confirm([type+" · "+source,"Datum: "+(date||"saknas")+" · Bana: "+(track||"saknas"),...preview,"","Importera och analysera?"+replaces].join("\n"))){
+  $("importstatus").textContent="Import avbruten.";
+  $("topfetchstatus").textContent="Import avbruten.";
+  return true;
+ }
  configureGame(type,true);
  races=nextRaces;window._atgGame=parsed;window._localImport=true;window._experimentalAtg=false;
  window._currentGameId=null;window._selectedGameType=type;
  $("gameType").value=type;
- if(/^\d{4}-\d{2}-\d{2}$/.test(parsed.date||"")){$("date").value=parsed.date;$("atgdate").value=parsed.date;}
- if(parsed.track)$("track").value=String(parsed.track);
+ $("date").value=$("atgdate").value=date;
+ $("track").value=track;
+ $("atggameid").value="";
+ $("weather").value="";
+ window._lastUpdated=new Date().toISOString();
  render();renderHistoryOverview();save(true);buildBalancedSystem();
  const count=nextRaces.reduce((n,r)=>n+r.horses.length,0),withHistory=nextRaces.flatMap(r=>r.horses).filter(h=>historyStats(h).count).length;
  $("historystatus").textContent="Egen lokal import: "+withHistory+"/"+count+" hästar har historik. Inga externa tjänster kontaktades.";
- $("importstatus").textContent=type+" importerad: "+count+" hästar, "+legs.length+" avdelningar, "+withHistory+" med historik. Ett balanserat förslag inom "+enforceBudget()+" kr är framtaget. Kontrollera uppgifterna mot originalkällan.";
+ $("importstatus").textContent=$("topfetchstatus").textContent=type+" importerad · "+count+" hästar · "+legs.length+" avdelningar · "+withHistory+"/"+count+" med historik. "+[!date&&"Datum saknas.",!track&&"Bana saknas.","Att verifiera: strykningar, kuskbyten och utrustning."].filter(Boolean).join(" ");
  return true;
 }
-function importJSON(){
+function importJSON(source){
  try{
   const raw=$("jsonpaste").value.trim();const parsed=JSON.parse(raw);
-  if(importRoundJSON(parsed))return;
+  if(importRoundJSON(parsed,source))return;
   let items=Array.isArray(parsed)?parsed:(parsed.horses||[]);
   if(!Array.isArray(items))throw new Error("JSON måste vara en lista med hästar.");
   const validated=items.map((x,i)=>{
@@ -309,7 +322,7 @@ function importJSON(){
   render();renderHistoryOverview();save(true);$("importstatus").textContent=added+" hästar importerades, "+duplicates+" dubbletter hoppades över. Kontrollera alla avdelningar, strykningar och utrustning.";
  }catch(e){$("importstatus").textContent="Kunde inte läsa JSON: "+e.message;}
 }
-$("jsonfile").addEventListener("change",async e=>{let f=e.target.files[0];if(f){$("jsonpaste").value=await f.text();importJSON();}});
+$("jsonfile").addEventListener("change",importRoundFile);
 
 async function readLocalXlsx(file){
  if(file.size>10000000)throw Error("Excel-filen är för stor (max 10 MB).");
@@ -391,6 +404,7 @@ async function sportinfoRound(sheets){
    groups.get(current).starts.push({number:Number(m[1]),name:m[2],driverName:get("kusk/ryttare"),shoes:get("skor"),cart:get("vagn"),notes:["Tränare: "+get("tränare"),"Startsumma: "+get("startsumma"),"Spår/distans: "+get("spår/dist.")].join(" · ")});
   }
   const type=$("gameType").value;
+  if(type==="auto")throw Error("Välj V75 eller V85 under Spelform och öppna Excel-filen igen för att mappa tävlingsloppen.");
   const ids=await chooseSportinfoLegs(groups,type);
   if(ids===null)throw Error("Import avbruten.");
   return {races:ids.map(n=>({name:"Lopp "+n,starts:groups.get(n).starts}))};
@@ -416,13 +430,32 @@ function xlsxRound(sheets){
  for(const starts of groups.values())if(new Set(starts.map(x=>x.number)).size!==starts.length)throw Error("Dubbla startnummer i Excel.");
  return {races:Array.from({length:groups.size},(_,i)=>({starts:groups.get(i+1)}))};
 }
-$("xlsxfile").addEventListener("change",async e=>{
- const input=e.target,file=input.files[0];if(!file)return;
- input.disabled=true;$("importstatus").textContent="Läser Excel lokalt…";
- try{const sheets=await readLocalXlsx(file);const parsed=(await sportinfoRound(sheets))||xlsxRound(sheets);if(!importRoundJSON(parsed)){$("importstatus").textContent="Excel-import: Avbruten.";return;}$("importstatus").textContent="Excel importerad. Kontrollera datum, bana och avdelningar före analys.";}
- catch(err){$("importstatus").textContent="Excel-import: "+err.message;}
- finally{input.disabled=false;input.value="";}
-});
+async function importRoundFile(event){
+ const input=event.target,file=input.files[0];if(!file)return;
+ const inputs=["roundfile","xlsxfile","jsonfile"].map($);
+ inputs.forEach(field=>field.disabled=true);
+ $("topfetchstatus").textContent=$("importstatus").textContent="Läser "+file.name+" lokalt…";
+ try{
+  if(/\.json$/i.test(file.name)){
+   if(file.size>10000000)throw Error("JSON-filen är för stor (max 10 MB).");
+   const raw=(await file.text()).replace(/^\uFEFF/,"");
+   if(input.id==="roundfile"){
+    if(!importRoundJSON(JSON.parse(raw),file.name))throw Error("Välj en JSON-fil med en komplett omgång. Använd JSON-importen längre ned för lösa hästrader.");
+   }else{
+    $("jsonpaste").value=raw;
+    importJSON(file.name);
+   }
+   $("topfetchstatus").textContent=$("importstatus").textContent;
+  }else if(/\.xlsx$/i.test(file.name)){
+   const sheets=await readLocalXlsx(file);
+   const parsed=(await sportinfoRound(sheets))||xlsxRound(sheets);
+   if(!importRoundJSON(parsed,file.name))throw Error("Excel-filen saknar en giltig omgång.");
+  }else throw Error("Välj en Excel-fil (.xlsx) eller en JSON-fil.");
+ }catch(err){$("topfetchstatus").textContent=$("importstatus").textContent="Import: "+err.message;}
+ finally{inputs.forEach(field=>field.disabled=false);input.value="";}
+}
+$("roundfile").addEventListener("change",importRoundFile);
+$("xlsxfile").addEventListener("change",importRoundFile);
 
 $("csvfile").addEventListener("change",async e=>{
  let f=e.target.files[0];if(!f)return;let lines=(await f.text()).replace(/^\uFEFF/,"").split(/\r?\n/).filter(Boolean);
