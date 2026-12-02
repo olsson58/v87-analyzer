@@ -88,12 +88,12 @@ jobs:
             page.on('dialog', dialog=>dialog.accept());
             for(const n of [7,8]){
               await page.locator('#xlsxfile').setInputFiles('/tmp/trav-'+n+'.xlsx');
-              await page.waitForFunction(n=>document.getElementById('importstatus').textContent.startsWith('Excel importerad') && races.length===n,n);
+              await page.waitForFunction(n=>document.getElementById('importstatus').textContent.startsWith((n===7?'V75':'V85')+' importerad ·') && races.length===n,n);
               assert.equal(await page.evaluate(()=>races.length),n);
               assert.equal(await page.evaluate(()=>races[0].horses[0].name),'Synthetic 1');
             }
             await page.locator('#xlsxfile').setInputFiles('/tmp/trav-12.xlsx');
-            await page.waitForFunction(()=>document.getElementById('importstatus').textContent.startsWith('Excel-import:'));
+            await page.waitForFunction(()=>document.getElementById('importstatus').textContent.startsWith('Import:'));
             assert.equal(await page.evaluate(()=>races.length),8,'Invalid import must preserve previous round');
             // Sportinfo-style synthetic race headings and mobile selection.
             const pending=page.evaluate(async()=>{
