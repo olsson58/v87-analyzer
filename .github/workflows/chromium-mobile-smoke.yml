@@ -17,8 +17,8 @@ jobs:
       matrix:
         browser: [mobile, desktop]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.56.1
@@ -124,9 +124,20 @@ jobs:
             await page.screenshot({path:'mobile-smoke.png',fullPage:true});
           } finally { await browser.close(); }
           JS
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - name: Validate screenshot PNG
+        run: |
+          python3 -m pip install --break-system-packages Pillow==12.0.0
+          python3 - <<'PY'
+          from PIL import Image
+          with Image.open('mobile-smoke.png') as im:
+              assert im.format == 'PNG'
+              im.verify()
+          with Image.open('mobile-smoke.png') as im:
+              im.load()
+              assert im.width > 0 and im.height > 0
+          PY
+      - uses: actions/upload-artifact@v6
         with:
           name: smoke-${{ matrix.browser }}
           path: mobile-smoke.png
-          if-no-files-found: ignore
+          if-no-files-found: error
