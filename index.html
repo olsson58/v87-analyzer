@@ -383,21 +383,39 @@ async function readLocalXlsx(file){
  }
  return sheets;
 }
+function validateSportinfoLegs(groups,ids,need){
+ if(ids.length!==need||ids.some(n=>!Number.isInteger(n)||!groups.has(n)||!groups.get(n).starts.length)||new Set(ids).size!==need)throw Error("Välj ett unikt lopp med hästar för varje avdelning.");
+ return ids.slice();
+}
+function sportinfoMappingRegression(){
+ const groups=new Map(Array.from({length:9},(_,i)=>[i+1,{starts:[{}]}]));
+ const ids=[8,2,3,4,5,6,7];
+ if(validateSportinfoLegs(groups,ids,7).join(",")!==ids.join(","))throw Error("Sportinfo mapping order regression");
+ for(const bad of [[8,2,3,4,5,6,6],[8,2,3,4,5,6],[8,2,3,4,5,6,99],[8,2,3,4,5,6,0]]){
+  let rejected=false;try{validateSportinfoLegs(groups,bad,7);}catch(e){rejected=true;}
+  if(!rejected)throw Error("Sportinfo invalid mapping regression");
+ }
+}
+sportinfoMappingRegression();
 function chooseSportinfoLegs(groups,type){
  return new Promise(resolve=>{
   const dialog=document.createElement("dialog");dialog.style.cssText="max-width:min(92vw,480px);max-height:85vh;overflow:auto;padding:16px;border-radius:12px";
   const title=document.createElement("h3");title.textContent="Välj "+type+"-avdelningar";dialog.append(title);
-  const info=document.createElement("p");info.textContent="Markera loppen enligt spelprogrammet. Avdelningarna ordnas efter loppnummer.";dialog.append(info);
-  const fields=[];
-  for(const [n,g] of [...groups].sort((a,b)=>a[0]-b[0])){
+  const info=document.createElement("p");info.textContent="Välj lopp för varje avdelning enligt spelprogrammet. Loppnummer är inte avdelningsnummer.";dialog.append(info);
+  const fields=[],need=type==="V75"?7:8;
+  for(let leg=1;leg<=need;leg++){
    const label=document.createElement("label");label.style.cssText="display:flex;align-items:center;gap:8px;padding:8px";
-   const input=document.createElement("input");input.type="checkbox";input.value=String(n);input.style.width="auto";fields.push(input);
-   label.append(input,document.createTextNode("Lopp "+n+" · "+g.time+" · "+g.starts.length+" hästar"));dialog.append(label);
+   const input=document.createElement("select");input.setAttribute("aria-label","Avdelning "+leg);
+   const empty=document.createElement("option");empty.value="";empty.textContent="Välj lopp";input.append(empty);
+   for(const [n,g] of [...groups].sort((a,b)=>a[0]-b[0])){
+    const option=document.createElement("option");option.value=String(n);option.textContent="Lopp "+n+" · "+g.time+" · "+g.starts.length+" hästar";input.append(option);
+   }
+   fields.push(input);label.append(document.createTextNode("Avd "+leg+" "),input);dialog.append(label);
   }
-  const count=document.createElement("p"),ok=document.createElement("button"),cancel=document.createElement("button"),need=type==="V75"?7:8;
+  const count=document.createElement("p"),ok=document.createElement("button"),cancel=document.createElement("button");
   ok.type=cancel.type="button";ok.textContent="Importera valda lopp";cancel.textContent="Avbryt";
-  const chosen=()=>fields.filter(f=>f.checked).map(f=>Number(f.value));
-  const refresh=()=>{count.textContent=chosen().length+" av "+need+" valda";ok.disabled=chosen().length!==need;};
+  const chosen=()=>validateSportinfoLegs(groups,fields.map(f=>Number(f.value)),need);
+  const refresh=()=>{try{chosen();count.textContent="Alla avdelningar mappade.";ok.disabled=false;}catch(e){count.textContent=e.message;ok.disabled=true;}};
   fields.forEach(f=>f.addEventListener("change",refresh));refresh();
   let result=null;ok.onclick=()=>{result=chosen();dialog.close();};cancel.onclick=()=>dialog.close();
   dialog.append(count,ok,cancel);dialog.addEventListener("close",()=>{dialog.remove();resolve(result);},{once:true});
