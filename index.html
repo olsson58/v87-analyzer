@@ -425,13 +425,22 @@ async function sportinfoRound(sheets){
  }
  return null;
 }
+function importColumnIndexes(headers){
+ const normalized=headers.map(x=>String(x??"").trim().toLowerCase());
+ const aliases={leg:["avd","avdelning","leg"],name:["häst","hästnamn","hast","name","horsename"],number:["nr","nummer","startnummer","number","startnumber","num"],driverName:["kusk","kusk/ryttare","driver","drivername"],streak:["streck","streck %","v85%","v75%","streak","percent"],odds:["odds","vinnarodds"],shoes:["skor","shoes"],cart:["vagn","cart","wagon","sulky"]};
+ return Object.fromEntries(Object.entries(aliases).map(([k,names])=>[k,normalized.findIndex(x=>names.includes(x))]));
+}
+function importColumnRegression(){
+ const ix=importColumnIndexes([" Avdelning ","Hästnamn","Startnummer","Kusk/ryttare","Vinnarodds","Skor","Vagn"]);
+ if(ix.leg!==0||ix.name!==1||ix.number!==2||ix.driverName!==3||ix.odds!==4||ix.shoes!==5||ix.cart!==6||ix.streak!==-1||importColumnIndexes(["Lopp","Häst"]).leg!==-1)throw Error("Import column regression");
+}
+importColumnRegression();
 function xlsxRound(sheets){
  const norm=x=>String(x??"").trim().toLowerCase(),groups=new Map();
  for(const rows of sheets){
-  const hi=rows.findIndex(row=>row.some(x=>["avd","avdelning","leg"].includes(norm(x)))&&row.some(x=>["häst","hästnamn","hast","name"].includes(norm(x))));
+  const hi=rows.findIndex(row=>importColumnIndexes(row).leg>=0&&importColumnIndexes(row).name>=0);
   if(hi<0)continue;
-  const headers=rows[hi].map(norm),find=(...names)=>headers.findIndex(x=>names.includes(x));
-  const ix={leg:find("avd","avdelning","leg"),name:find("häst","hästnamn","hast","name"),number:find("nr","nummer","startnummer","number"),driverName:find("kusk","driver"),streak:find("streck","streck %","v85%","v75%"),odds:find("odds","vinnarodds"),shoes:find("skor"),cart:find("vagn")};
+  const ix=importColumnIndexes(rows[hi]);
   for(const row of rows.slice(hi+1)){
    const get=k=>String(row[ix[k]]??"").trim(),name=get("name");if(!name)continue;
    const leg=Number(get("leg")),number=Number(get("number"));
@@ -476,12 +485,12 @@ $("csvfile").addEventListener("change",async e=>{
  const delimiter=lines[0]?.includes(";")?";":",";
  const parseLine=line=>{let out=[],cur="",q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'&&line[i+1]==='"'){cur+='"';i++;}else if(c==='"')q=!q;else if(c===delimiter&&!q){out.push(cur);cur="";}else cur+=c;}out.push(cur);return out;};
  let headers=parseLine(lines.shift()).map(x=>x.trim().toLowerCase());
- const find=(...names)=>names.map(n=>headers.indexOf(n)).find(i=>i>=0);
- let ix={avd:find("avd","avdelning","leg"),num:find("nr","nummer","number"),name:find("häst","hast","name"),driver:find("kusk","driver"),streak:find("streck","streck %","v85%","v75%"),odds:find("odds","vinnarodds"),shoes:find("skor","shoes"),cart:find("vagn","cart")};
- if(ix.avd===undefined||ix.name===undefined){$("importstatus").textContent="CSV saknar kolumnen avd eller häst. Hämta CSV-mallen och försök igen.";return;}
+ const shared=importColumnIndexes(headers);
+ const ix={...shared,avd:shared.leg,num:shared.number,driver:shared.driverName};
+ if(ix.avd<0||ix.name<0){$("importstatus").textContent="CSV saknar kolumnen avd eller häst. Hämta CSV-mallen och försök igen.";return;}
  let added=0,duplicates=0,invalid=0;
  lines.forEach(line=>{
-  const a=parseLine(line),v=k=>ix[k]===undefined?"":(a[ix[k]]??"");
+  const a=parseLine(line),v=k=>ix[k]<0?"":(a[ix[k]]??"");
   const leg=Number(v("avd")),name=String(v("name")).trim(),num=String(v("num")).trim();
   if(!Number.isInteger(leg)||leg<1||leg>N||!name){invalid++;return;}
   if(races[leg-1].horses.some(h=>normName(h.name)===normName(name)&&String(h.num||"")===num)){duplicates++;return;}
