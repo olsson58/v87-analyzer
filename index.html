@@ -322,9 +322,10 @@ function importJSON(source){
   let items=Array.isArray(parsed)?parsed:(parsed.horses||[]);
   if(!Array.isArray(items))throw new Error("JSON måste vara en lista med hästar.");
   const validated=items.map((x,i)=>{
-   const avd=Number(x.avd??x.leg??x.race),horseName=String(x.name??x.horseName??(typeof x.horse==="object"?x.horse?.name:x.horse)??"").trim();
+   const row=mapFlatJSONColumns(x);
+   const avd=Number(row.leg),horseName=String(row.name??"").trim();
    if(!Number.isInteger(avd)||avd<1||avd>N||!horseName)throw new Error("Rad "+(i+1)+" måste ha giltig avdelning (1–"+N+") och hästnamn.");
-   const h={num:x.number??x.num??x.startNumber??"",name:horseName,driverName:x.driverName??x.driver??"",streak:x.streak??x.percent??"",odds:x.odds??"",shoes:x.shoes??"",cart:x.cart??x.wagon??"",notes:x.notes??x.comment??"",form:Number(x.form??5),development:Number(x.development??5),driver:Number(x.driverScore??5),conditions:Number(x.conditions??5),position:Number(x.position??5),equipment:Number(x.equipment??5),reliability:Number(x.reliability??5)};
+   const h={num:row.number??"",name:horseName,driverName:row.driverName??"",streak:row.streak??"",odds:row.odds??"",shoes:row.shoes??"",cart:row.cart??"",notes:x.notes??x.comment??"",form:Number(x.form??5),development:Number(x.development??5),driver:Number(x.driverScore??5),conditions:Number(x.conditions??5),position:Number(x.position??5),equipment:Number(x.equipment??5),reliability:Number(x.reliability??5)};
    return {avd,h};
   });
   let added=0,duplicates=0;
@@ -430,7 +431,17 @@ function importColumnIndexes(headers){
  const aliases={leg:["avd","avdelning","leg"],name:["häst","hästnamn","hast","name","horsename"],number:["nr","nummer","startnummer","number","startnumber","num"],driverName:["kusk","kusk/ryttare","driver","drivername"],streak:["streck","streck %","v85%","v75%","streak","percent"],odds:["odds","vinnarodds"],shoes:["skor","shoes"],cart:["vagn","cart","wagon","sulky"]};
  return Object.fromEntries(Object.entries(aliases).map(([k,names])=>[k,normalized.findIndex(x=>names.includes(x))]));
 }
+function mapFlatJSONColumns(x){
+ if(!x||typeof x!=="object"||Array.isArray(x))throw Error("Ogiltig JSON-rad.");
+ const keys=Object.keys(x),ix=importColumnIndexes(keys);
+ const row=Object.fromEntries(Object.entries(ix).map(([k,i])=>[k,i<0?undefined:x[keys[i]]]));
+ row.name=x.name??x.horseName??row.name??(typeof x.horse==="object"?x.horse?.name:x.horse);
+ row.driverName=x.driverName??row.driverName;
+ return row;
+}
 function importColumnRegression(){
+ const row=mapFlatJSONColumns({"Avdelning":2,"Hästnamn":"Testhäst","Startnummer":4,"Kusk/ryttare":"Testkusk","V75%":0,"Vinnarodds":3,"Skor":"test","Vagn":"test"});
+ if(row.leg!==2||row.name!=="Testhäst"||row.number!==4||row.driverName!=="Testkusk"||row.streak!==0||row.odds!==3||row.shoes!=="test"||row.cart!=="test"||mapFlatJSONColumns({race:2,Lopp:2,name:"Test"}).leg!==undefined||mapFlatJSONColumns({leg:1,horse:{name:"Test"}}).name!=="Test")throw Error("JSON column regression");
  const ix=importColumnIndexes([" Avdelning ","Hästnamn","Startnummer","Kusk/ryttare","Vinnarodds","Skor","Vagn"]);
  if(ix.leg!==0||ix.name!==1||ix.number!==2||ix.driverName!==3||ix.odds!==4||ix.shoes!==5||ix.cart!==6||ix.streak!==-1||importColumnIndexes(["Lopp","Häst"]).leg!==-1)throw Error("Import column regression");
 }
