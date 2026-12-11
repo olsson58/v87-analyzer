@@ -335,7 +335,7 @@ function importJSON(source){
   if(!Array.isArray(items))throw new Error("JSON måste vara en lista med hästar.");
   const validated=items.map((x,i)=>{
    const row=mapFlatJSONColumns(x);
-   const avd=Number(row.leg),horseName=String(row.name??"").trim();
+   const avd=Number(row.leg),horseName=validatedImportHorseName(row.name);
    if(!Number.isInteger(avd)||avd<1||avd>N||!horseName)throw new Error("Rad "+(i+1)+" måste ha giltig avdelning (1–"+N+") och hästnamn.");
    const h={num:row.number??"",name:horseName,driverName:row.driverName??"",streak:row.streak??"",odds:row.odds??"",shoes:row.shoes??"",cart:row.cart??"",notes:x.notes??x.comment??"",form:Number(x.form??5),development:Number(x.development??5),driver:Number(x.driverScore??5),conditions:Number(x.conditions??5),position:Number(x.position??5),equipment:Number(x.equipment??5),reliability:Number(x.reliability??5)};
    return {avd,h};
@@ -475,7 +475,17 @@ function importColumnRegression(){
  const ix=importColumnIndexes([" Avdelning ","Hästnamn","Startnummer","Kusk/ryttare","Vinnarodds","Skor","Vagn"]);
  if(ix.leg!==0||ix.name!==1||ix.number!==2||ix.driverName!==3||ix.odds!==4||ix.shoes!==5||ix.cart!==6||ix.streak!==-1||importColumnIndexes(["Lopp","Häst"]).leg!==-1)throw Error("Import column regression");
 }
+function flatHorseNameRegression(){
+ for(const row of [{name:" Testhäst "},{"Hästnamn":" Testhäst "},{horse:{name:" Testhäst "}}]){
+  if(validatedImportHorseName(mapFlatJSONColumns(row).name)!=="Testhäst")throw Error("Flat JSON horse name trim regression");
+ }
+ for(const value of [undefined,null,""," ",42,false,{},[]]){
+  let rejected=false;try{validatedImportHorseName(mapFlatJSONColumns({name:value}).name);}catch(e){rejected=true;}
+  if(!rejected)throw Error("Flat JSON accepted invalid horse name");
+ }
+}
 importColumnRegression();
+flatHorseNameRegression();
 function xlsxRound(sheets){
  const norm=x=>String(x??"").trim().toLowerCase(),groups=new Map();
  for(const rows of sheets){
