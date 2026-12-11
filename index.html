@@ -327,6 +327,7 @@ function importRoundJSON(parsed,source="Inklistrad JSON"){
  $("importstatus").textContent=$("topfetchstatus").textContent=type+" importerad · "+count+" hästar · "+legs.length+" avdelningar · "+withHistory+"/"+count+" med historik. "+[!date&&"Datum saknas.",!track&&"Bana saknas.","Att verifiera: strykningar, kuskbyten och utrustning."].filter(Boolean).join(" ");
  return true;
 }
+function flatImportRating(v){if(v==null||(typeof v==="string"&&v.trim()===""))return null;if(typeof v!=="number"&&typeof v!=="string")throw new Error("Ogiltigt betyg");const n=Number(v);if(!Number.isFinite(n)||n<0||n>10)throw new Error("Betyg måste vara 0–10");return n;}
 function importJSON(source){
  try{
   const raw=$("jsonpaste").value.trim();const parsed=JSON.parse(raw);
@@ -337,7 +338,7 @@ function importJSON(source){
    const row=mapFlatJSONColumns(x);
    const avd=Number(row.leg),horseName=validatedImportHorseName(row.name);
    if(!Number.isInteger(avd)||avd<1||avd>N||!horseName)throw new Error("Rad "+(i+1)+" måste ha giltig avdelning (1–"+N+") och hästnamn.");
-   const h={num:row.number??"",name:horseName,driverName:row.driverName??"",streak:row.streak??"",odds:row.odds??"",shoes:row.shoes??"",cart:row.cart??"",notes:x.notes??x.comment??"",form:Number(x.form??5),development:Number(x.development??5),driver:Number(x.driverScore??5),conditions:Number(x.conditions??5),position:Number(x.position??5),equipment:Number(x.equipment??5),reliability:Number(x.reliability??5)};
+   const h={num:row.number??"",name:horseName,driverName:row.driverName??"",streak:row.streak??"",odds:row.odds??"",shoes:row.shoes??"",cart:row.cart??"",notes:x.notes??x.comment??"",form:flatImportRating(x.form),development:flatImportRating(x.development),driver:flatImportRating(x.driverScore),conditions:flatImportRating(x.conditions),position:flatImportRating(x.position),equipment:flatImportRating(x.equipment),reliability:flatImportRating(x.reliability)};
    return {avd,h};
   });
   let added=0,duplicates=0;
