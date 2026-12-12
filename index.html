@@ -12,7 +12,7 @@
 <section class="panel"><h2>Omgång och budget</h2><div class="row">
 <div class="field"><label>Spelform</label><select id="gameType" onchange="onGameTypeChange()"><option value="auto" selected>Automatisk (V75/V85)</option><option value="V85">V85 · 8 avdelningar</option><option value="V75">V75 · 7 avdelningar</option></select></div><div class="field"><label>Bana</label><input id="track" placeholder="Ex. Solvalla"></div><div class="field"><label for="date">Omgångsdatum</label><input id="date" type="date" onchange="syncRoundDate()"></div><div class="field"><label>Väder / banförhållande</label><input id="weather" placeholder="+2 °C, regn, tung bana"></div><div class="field"><label>Budget (kr, standard 300)</label><input id="budget" type="number" value="300" min="1" step="1" onchange="enforceBudget()"></div><div class="field"><label>Strategi</label><select id="strategy"><option selected>Balanserad</option></select></div><div class="field"><label>Radpris (kr)</label><input id="unit" type="number" value="0.50" readonly aria-label="Radpris väljs automatiskt efter spelform"></div></div>
 <div class="row" style="margin-top:12px"><button onclick="save()">Spara</button><button class="alt" onclick="load()">Ladda</button><button class="alt" onclick="csv()">Exportera CSV</button><button class="del" onclick="resetAll()">Rensa</button></div></section>
-<div class="panel"><h2>Din omgång – ett tryck</h2><div class="row"><label class="field" for="roundfile"><b>Importera omgång</b><input id="roundfile" type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button class="alt" onclick="buildBalancedSystem()">Bygg balanserat system</button><button class="alt" onclick="save()">Spara analysen</button></div><p id="topfetchstatus" class="small" role="status" aria-live="polite" style="margin-top:10px">Välj en Excel- eller JSON-fil. Bekräfta omgången för att starta analysen.</p><p class="small muted">Importen och analysen körs lokalt. Kontrollera aktuella strykningar, kuskbyten och utrustning mot originalkällan.</p></div>
+<div class="panel"><h2>Din omgång – ett tryck</h2><div class="row"><label class="field" for="roundfile"><b>Importera omgång</b><input id="roundfile" type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button class="alt" onclick="buildBalancedSystem()">Bygg balanserat system</button><button class="alt" onclick="save()">Spara analysen</button></div><p id="topfetchstatus" class="small" role="status" aria-live="polite" style="margin-top:10px">Välj en Excel- eller JSON-fil. Bekräfta omgången för att starta analysen.</p><p class="small muted">Importen och analysen körs lokalt i arbetsminnet. Beständig lagring kräver separat rättighetsbekräftelse via Spara; ändringar sparas inte automatiskt. Kontrollera aktuella strykningar, kuskbyten och utrustning mot originalkällan.</p></div>
 
 <section class="panel" id="liveatg">
 <h2>Startlista – verifierade data</h2>
@@ -224,7 +224,21 @@ function suggestBalancedCounts(maxRows){
  const pool=balanced.length?balanced:exact.length?exact:all.filter(x=>x.spikes<=2).length?all.filter(x=>x.spikes<=2):all;
  return pool.sort((a,b)=>b.rows-a.rows||b.utility-a.utility)[0]||null;
 }
+// Persistent storage is opt-in for the current snapshot, independently of import confirmation.
+function mayPersistSnapshot(silent,confirmRights){
+ return silent===false && confirmRights()===true;
+}
+function persistenceRightsRegression(){
+ let calls=0;
+ const approve=()=>{calls++;return true;};
+ if(mayPersistSnapshot(true,approve)||calls!==0||mayPersistSnapshot(false,()=>false)||!mayPersistSnapshot(false,approve)||calls!==1)throw Error("Persistence rights regression");
+}
+persistenceRightsRegression();
 function save(silent=false){
+ if(!mayPersistSnapshot(silent,()=>confirm("Har du rätt att lagra samtliga aktuella uppgifter och historik lokalt på denna enhet? Bekräfta endast om källornas villkor tillåter det. Importbekräftelse är inte ett lagringstillstånd."))){
+  if(!silent)$("topfetchstatus").textContent="Ingen ny beständig lagring. Analysen finns kvar i arbetsminnet.";
+  return;
+ }
  try{
   const payload={version:3,gameType,gamePreference:$("gameType").value,races,track:$("track").value,date:$("date").value,weather:$("weather").value,budget:enforceBudget(),unit:GAME_CONFIG[gameType].unit,strategy:"Balanserad",gameId:$("atggameid")?.value||"",atgGame:window._atgGame||null,localImport:!!window._localImport,lastUpdated:window._lastUpdated||null};
   localStorage.setItem(SAVE_KEY,JSON.stringify(payload));
