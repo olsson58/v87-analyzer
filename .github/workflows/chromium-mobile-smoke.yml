@@ -54,6 +54,10 @@ jobs:
             }
             assert.equal(await page.evaluate(()=>historyBonus({history:[]})),0);
             assert.ok(Number.isFinite(await page.evaluate(()=>score({}))));
+            // Regression: missing ratings are not invented, explicit zero is valid.
+            assert.deepEqual(await page.evaluate(()=>[null,undefined,'','  ',0,'0',10,'5.5'].map(flatImportRating)),[null,null,null,null,0,0,10,5.5]);
+            assert.equal(await page.evaluate(()=>[-1,11,true,{},'bad',Infinity].every(v=>{try{flatImportRating(v);return false;}catch{return true;}})),true);
+            console.log('Flat JSON rating regression passed');
             // Synthetic fields only; no external racing data.
             for (const type of ['V75','V85']) {
               for (const amount of [100,300,950,1050]) {
