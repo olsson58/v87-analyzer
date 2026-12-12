@@ -54,6 +54,9 @@ jobs:
             }
             assert.equal(await page.evaluate(()=>historyBonus({history:[]})),0);
             assert.ok(Number.isFinite(await page.evaluate(()=>score({}))));
+            // Explicitly execute the placement regression in both browser jobs.
+            await page.evaluate(()=>historyPlacementRegression());
+            console.log('History placement regression passed (9 synthetic cases)');
             // Regression: missing ratings are not invented, explicit zero is valid.
             assert.deepEqual(await page.evaluate(()=>[null,undefined,'','  ',0,'0',10,'5.5'].map(flatImportRating)),[null,null,null,null,0,0,10,5.5]);
             assert.equal(await page.evaluate(()=>[-1,11,true,{},'bad',Infinity].every(v=>{try{flatImportRating(v);return false;}catch{return true;}})),true);
